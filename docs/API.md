@@ -491,11 +491,33 @@ often because `voice` isn't one of the model's own speakers. OpenAI clients (Her
 `voice: "alloy"` by default, which most of these models reject. Use the full model id as `model` (`tts-1` or a short
 name gives 404 "not loaded").
 
-**A single sentence fails too** (**tested** 2026-11-20, TiinyOS 0.1.39, model builds of 2026-11-18): through the gateway,
-MOSS-TTS-Nano, OmniVoice, VoxCPM2 and Qwen3-TTS CustomVoice answer the same instant 500 for one plain sentence ending
-in `.` or in nothing (`"Hello there friend how are you."`), 4 times out of 4. The same text works on the model's own port,
-so it's the gateway. **Workaround: add a trailing space** (`"... how are you. "`), or end on `!`; two sentences also
-work. Kokoro, Supertonic and both VibeVoice models aren't affected. Check yours: `python tools/release_check.py --only tts`.
+### Five models lose sentences through the gateway
+
+**Tested** 2026-11-22, TiinyOS 0.1.39, model builds of 2026-11-06 (no update waiting), with
+`python tools/tts_check.py --repeat 2`. It sends each text through the gateway (normal and `"stream": true`) and to the
+model's own port, then transcribes every clip with Parakeet to check that all the words came back in order.
+
+For **MOSS-TTS-Nano, OmniVoice, VoxCPM2, Qwen3-TTS CustomVoice and VibeVoice-Realtime-0.5B**, `POST /v1/audio/speech`
+through the gateway (port 80) is unreliable:
+
+- **One plain sentence** (`"Hello there friend how are you."`) answers an instant 500 "The upstream TTS model failed."
+  almost every time. With `"stream": true` it sometimes answers 200 with an empty body instead.
+- **Several sentences:** about half the requests answer 500. The rest come back **without the last sentence**, or with
+  **the last sentence moved to the front** ("Then we drove home before dark. The weather was nice today, ..."). Streaming
+  does the same.
+- **The trailing-space trick** (`"... how are you. "`) only works about half the time. It isn't a fix.
+- **The model's own port is fine**: the same requests come back complete and in order, every time. So does `tiiny run tts`.
+
+**Not affected:** Kokoro-82M and Supertonic-3 were complete on every route. VibeVoice-1.5B gave the same audio on
+both routes; its own mistakes (a doubled or skipped word) are the model's.
+
+**What to do:**
+- **Over Wi-Fi/LAN:** send the request to the model's own port instead (`GET /api/v1/models/running` lists it; the USB
+  link blocks these ports). Use the same body, and leave `voice` out unless the model has that speaker.
+- **Over USB:** use Kokoro or Supertonic.
+
+The 2026-11-20 run of `release_check.py --only tts` had already shown the single-sentence 500s. Rerun
+`python tools/tts_check.py` after any update; it also lists the clips so you can listen to them.
 
 **Simplest fix: leave `voice` out.** On 0.1.39 a request with no `voice` works on 7 of the 9 voice models (each uses
 its default voice); only Qwen3-TTS Base (clone only) and Qwen3-TTS VoiceDesign (needs `instruct`) refuse it.
@@ -511,12 +533,17 @@ its default voice); only Qwen3-TTS Base (clone only) and Qwen3-TTS VoiceDesign (
 | Supertonic-3 | `voice`: F1-F5, M1-M5 | 500 | works |
 | Kokoro-82M | `voice`: one of 42, e.g. `af_heart`, `am_michael`, `bf_emma` (note: `af_alloy` exists, plain `alloy` doesn't) | 500 | works |
 | OmniVoice | voice design: short `instruct` such as "female" works; a sentence like "A calm, warm female voice." gave 500 | 500 | works |
+| VoxCPM2 | no preset speakers (its own port: "Unsupported speaker: alloy"); `instruct` failed through the gateway | 500 | works (see above) |
 
 - **Supertonic-3 was broken through the API on 0.1.38** (the API passed its full id, which its server rejected);
   **fixed in 0.1.39**.
 - VibeVoice-Realtime can fail the first request after it loads, and fails short text with a speaker of another
   language: retry once, and match the speaker to the text's language.
-- `response_format: "mp3"` works wherever wav works. Not checked yet: VoxCPM2 (not downloaded on the test device).
+- `response_format: "mp3"` works wherever wav works, except VoxCPM2 through the gateway (500 every time on
+  2026-11-22); on VoxCPM2's own port mp3 works. The gateway accepts only `wav`, `pcm` and `mp3` (400 for `opus`, `flac`).
+- `tiiny run tts -o out.mp3` writes WAV audio whatever the file name says (**tested** 2026-11-22).
+- Supertonic-3's own port wants its own short model name, not `Supertone/supertonic-3` (400 "not found"); through
+  the gateway the full id works.
 - List the voices on your own Tiiny and check each model: `python tools/tts_voices.py` (`--md docs/VOICES.md`
   regenerates the voice page; needs a Wi-Fi/LAN address, since the voice lists come from each model's own port). The
   harness checks one preset voice: `api_test.py audio-tts-preset`.

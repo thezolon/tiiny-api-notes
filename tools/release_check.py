@@ -109,7 +109,7 @@ def check_tts(t, have, out, ctx):
                 except OSError:
                     codes[name] = "no answer"
             out[f"tts {mid}"] = codes
-            note = "  <- single sentence fails; add a trailing space" if codes["one sentence"] != 200 and codes["+ trailing space"] == 200 else ""
+            note = "  <- single sentence fails (a trailing space helps only sometimes; see tools/tts_check.py)" if codes["one sentence"] != 200 and codes["+ trailing space"] == 200 else ""
             print(f"  tts {mid}: {codes}{note}", flush=True)
         finally:
             stop(t, mid)

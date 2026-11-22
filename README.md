@@ -31,6 +31,7 @@ says which version it was checked against. Corrections welcome (issues/PRs).
 | [tools/speed_test.py](tools/speed_test.py) | speed sweeps: chat reading/writing speed at 1K-128K context, and Jev (`/v1/systemone`) time per text size and number of questions |
 | [tools/download_models.py](tools/download_models.py) | download models, or list and install model updates (`--updates`), with the API only: no CLI needed, works on Linux/macOS |
 | [tools/tts_voices.py](tools/tts_voices.py) | list each text-to-speech model's voices and check which `voice` values work through the API |
+| [tools/tts_check.py](tools/tts_check.py) | check that each text-to-speech model says all your text, in order: the gateway vs the model's own port, transcribed with a speech-to-text model; needs ffmpeg |
 | [tools/stt_bench.py](tools/stt_bench.py) | benchmark the speech-to-text models on your own Tiiny (word error rate, speed); needs ffmpeg |
 | [tools/thinking_check.py](tools/thinking_check.py) | check whether a chat model really thinks (whatever it reports) and that turning thinking off works |
 | [tools/release_check.py](tools/release_check.py) | check the 2026-11-18 release's API changes on your Tiiny (image schedulers, URL inputs, 1 MP images, the TTS single-sentence bug, chat defaults) |
