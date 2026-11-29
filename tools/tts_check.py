@@ -120,9 +120,8 @@ def transcribe(t, asr, wav):
     wav = to_16k(wav)
     if not wav:
         return None
-    body, mp = at.multipart({"model": asr, "language": "en", "response_format": "json"}, {"file": ("a.wav", wav, "audio/wav")})
     try:
-        code, res = t.call("POST", "/v1/audio/transcriptions", body, ctype=mp, timeout=180)
+        code, res = at.transcribe_call(t, asr, ("a.wav", wav, "audio/wav"))
     except OSError:
         return None
     return res.get("text", "") if code < 300 and isinstance(res, dict) else None

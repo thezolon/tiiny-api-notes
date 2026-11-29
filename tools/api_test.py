@@ -503,6 +503,22 @@ def os_version(t):
         return "not reported"
 
 
+_AUTO_LANGUAGE = set()  # ASR models that refuse a language hint (Parakeet since the 2026-11-29 update)
+
+
+def transcribe_call(t, model, file, timeout=180, fields=None):
+    """POST /v1/audio/transcriptions with language "en"; a model that refuses language hints ("use language=auto",
+    HTTP 400) is retried with "auto" and remembered, so timed runs only pay for that once."""
+    for lang in (["auto"] if model in _AUTO_LANGUAGE else ["en", "auto"]):
+        body, mp = multipart({"model": model, "language": lang, "response_format": "json", **(fields or {})}, {"file": file})
+        code, res = t.call("POST", "/v1/audio/transcriptions", body, ctype=mp, timeout=timeout)
+        if code == 400 and lang == "en" and "language=auto" in json.dumps(res):
+            _AUTO_LANGUAGE.add(model)
+            continue
+        return code, res
+    return code, res
+
+
 def model_versions(t, mids):
     """Store version and update flag of each installed model in `mids` (models not installed are left out)."""
     have = t.ok("GET", "/api/v1/models/?including_downloading=false")

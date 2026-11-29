@@ -96,11 +96,19 @@ def to_wav(flac):
     return p.stdout or None
 
 
+LANG_CHECKED = set()
+
+
 def transcribe(t, model, name, data, ctype):
-    body, mp = at.multipart({"model": model, "language": "en", "response_format": "json"}, {"file": (name, data, ctype)})
+    if model not in LANG_CHECKED:  # find out once, untimed, whether the model takes a language hint
+        LANG_CHECKED.add(model)
+        try:
+            at.transcribe_call(t, model, (name, data, ctype), timeout=120)
+        except OSError:
+            pass
     t0 = time.time()
     try:
-        code, res = t.call("POST", "/v1/audio/transcriptions", body, ctype=mp, timeout=120)
+        code, res = at.transcribe_call(t, model, (name, data, ctype), timeout=120)
     except OSError as e:  # includes timeouts
         return 599, None, time.time() - t0, f"no answer ({e})"
     text = (res.get("text") if isinstance(res, dict) else None) if code < 300 else None
