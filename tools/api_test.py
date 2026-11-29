@@ -495,8 +495,14 @@ def device():
 
 
 def os_version(t):
-    """TiinyOS version from device_info. Since the 2026-11-29 device update the device no longer reports it (the
-    TiinyOS app shows it under Settings > Check for updates), so this returns "not reported" there."""
+    """TiinyOS version: GET /upgrade/api/v2/device (data.versions.current) since the 2026-11-29 update (0.1.60),
+    device_info's tiiny_os before it; "not reported" if neither answers."""
+    try:
+        v = ((t.ok("GET", "/upgrade/api/v2/device").get("data") or {}).get("versions") or {}).get("current")
+        if v:
+            return v
+    except Exception:
+        pass
     try:
         return t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os") or "not reported"
     except Exception:

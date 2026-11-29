@@ -34,6 +34,7 @@ says which version it was checked against. Corrections welcome (issues/PRs).
 | [tools/tts_check.py](tools/tts_check.py) | check that each text-to-speech model says all your text, in order: the gateway vs the model's own port, transcribed with a speech-to-text model; needs ffmpeg |
 | [tools/stt_bench.py](tools/stt_bench.py) | benchmark the speech-to-text models on your own Tiiny (word error rate, speed); needs ffmpeg |
 | [tools/thinking_check.py](tools/thinking_check.py) | check whether a chat model really thinks (whatever it reports) and that turning thinking off works |
+| [tools/tasks_check.py](tools/tasks_check.py) | where requests in progress are listed (`/api/v1/npu/status` `occupants`, what `tiiny tasks ls` shows); `/api/v1/tasks` doesn't exist |
 | [tools/release_check.py](tools/release_check.py) | check the 2026-11-18 release's API changes on your Tiiny (image schedulers, URL inputs, 1 MP images, the TTS single-sentence bug, chat defaults) |
 | [tools/usb_download_test.py](tools/usb_download_test.py) | check whether the Tiiny can download a model over the USB cable with its Wi-Fi off (turns Wi-Fi back on afterwards) |
 | [tools/api_snapshot.py](tools/api_snapshot.py) | fetch the device's specs, list added/removed/changed endpoints since last time, regenerate the endpoint lists, probe the read-only routes |

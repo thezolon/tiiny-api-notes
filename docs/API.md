@@ -66,14 +66,16 @@ too (**tested**).
 | GET / POST | `/api/v1/sys/ac_power/` | power on automatically when plugged in: GET → `{"status","ac_power": bool}`; POST `{"switch": 0\|1}` | **tested** (GET), **app** (POST) |
 | GET | `/api/v1/sys/status` | live `cpu`, `memory`, `gpu`, `npus`, `disk`. **Removed in 0.1.60** (404) | **tested** |
 | GET | `/api/v1/sys/performance` | request timings per endpoint: `summary`, `endpoints` (`limit`, `sort_by`, `include_stats_endpoint`) | **tested** |
-| GET | `/api/v1/sys/device_info` | cpu, gpu, dnpu, ram, storage, network, versions, device name, settings. **0.1.60:** no version any more (`tiiny_os`, `version`, `device_name`, `setting` gone; `sn`, `sku_number` new; `device_model_name` is "Tiiny Pocket"). The TiinyOS app shows the version under Settings > Check for updates | **tested** |
+| GET | `/api/v1/sys/device_info` | cpu, gpu, dnpu, ram, storage, network, versions, device name, settings. **0.1.60:** no version any more (`tiiny_os`, `version`, `device_name`, `setting` gone; `sn`, `sku_number` new; `device_model_name` is "Tiiny Pocket"). Get the version from `GET /upgrade/api/v2/device` (below) | **tested** |
 | GET | `/health` | `{"status": "healthy", "timestamp", "tts": {"available", "models"}}`, new in 0.1.60 | **tested** |
 | POST | `/api/v1/sys/setting` | change a device setting | **spec** |
 | POST | `/api/v1/sys/base_urls` | runtime base URLs | **spec** |
 | GET | `/api/v1/sys/storage`, `/storage/llm`, `/storage/agent` | storage use | **spec** |
 | DELETE | `/api/v1/sys/storage/agent/{agent_name}` | delete an agent's data | **spec** |
 | GET/POST | `/api/v1/sys/wifi/wifi_list`, `wifi_connect`, `wifi_disconnect`, `connection_status`, `connection_switch`, `wifi_change`, `wifi_auto_connect` | Wi-Fi setup | **docs**/**app** — 404 on port 80 over Wi-Fi (2026-10-25); probably USB/first-setup only |
-| GET | `/api/v1/npu/status` | NPU memory budget and utilisation (util only while a model is loaded) | **tested** |
+| GET | `/api/v1/npu/status` | NPU memory budget and utilisation (util only while a model is loaded). **0.1.60:** also `cpu.total_percent`, `memory.usage_percent`, `npu.status`, and **`occupants`: the requests in progress** (what `tiiny tasks ls` shows): one entry per app (`app_id`, e.g. `"API"`), each with `activate_model[]` (`model_name`, `port`, `active_request_count`, `active_tasks[]` with `task_type`, `modality` e.g. `"chat"`, `started_at`). Empty when idle. Tested 2026-11-29 with `tools/tasks_check.py --model ...` | **tested** |
+| GET | `/api/v1/tasks` | **doesn't exist** (404 on 0.1.60, also `/api/v2/tasks`, `/v1/tasks`, `/services/model/api/v*/tasks`, `/upgrade/api/v2/tasks`). Requests in progress are in `/api/v1/npu/status` `occupants` (above); OTA update jobs are in `GET /upgrade/api/v2/jobs` and `/jobs/current`. Check: `tools/tasks_check.py` | **tested** (0.1.60) |
+| GET | `/upgrade/api/v2/device` | **0.1.60: the TiinyOS version** (`data.versions.current`, e.g. `"0.1.60"`), `allowed_actions`, `reboot_pending` | **tested** (0.1.60) |
 | GET | `:39218/device.json` | discovery: device name, IPv4/IPv6, USB network (`usb.network`, `device_ip`, `host_ip`), metadata URLs | **tested** |
 | POST | `:5555/api/upgrade/check`, `download_and_ota_prepare?target_version=`, `upgrade_to?target_version=prepared`, `pause_prepare`, `resume_prepare`, `reboot`; GET `status`, `status/v2` | firmware updates | **docs**/**app** (on-device only) |
 
@@ -480,11 +482,15 @@ a full `api_test.py` run (20 of 22 passed; both failures were the script's own u
 - **Better errors:** `voice: "alloy"` on a model without that speaker answers 400 instead of a bare 500;
   `/v1/ocr` with GLM-OCR answers 400 and names the route to use.
 - **Gone:** the gateway's `/openapi.json` and `/docs` (404, so [endpoints/gateway.md](endpoints/gateway.md) stays the
-  0.1.39 list), `/api/v1/sys/status`, and the version in `/api/v1/sys/device_info`.
+  0.1.39 list), `/api/v1/sys/status`, and the version in `/api/v1/sys/device_info` (now at `/upgrade/api/v2/device`).
 - **New:** `GET /health`; the vault has 5 new document endpoints (`POST /doc/extract`, `GET /doc/{doc_id}`,
   `GET /doc/{doc_id}/pages`, `DELETE /doc/{doc_id}`, `GET /doc/contract`; **spec**, see
   [endpoints/kb.md](endpoints/kb.md)), and 5 vault routes changed their parameters.
 - **Parakeet** (speech to text) refuses a language hint: send `language: auto`.
+- **No tasks route:** `/api/v1/tasks` (and every v2 guess) is 404. What `tiiny tasks ls` shows comes from
+  `occupants` in `GET /api/v1/npu/status`, and OTA update jobs are at `GET /upgrade/api/v2/jobs`
+  (`tools/tasks_check.py`).
+- **Version:** `GET /upgrade/api/v2/device` → `data.versions.current` (the scripts read it there now).
 - **TiinyOS app 1.1.0:** its PC Service moved to `http://127.0.0.1:60000` (same routes and key); the Tiiny's own
   address on port 80 still works.
 - **Tiiny CLI v0.0.7** (new installer with a self-updating launcher; `tiiny cli version`): `tiiny upgrade` answers
