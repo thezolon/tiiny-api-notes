@@ -106,7 +106,7 @@ def main():
             if mid not in before:
                 t.ok("POST", f"/api/v1/models/{urllib.parse.quote(mid, safe='')}/stop", {}, timeout=180)
     if a.md:
-        write_md(a.md, found, t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os"))
+        write_md(a.md, found, at.os_version(t))
 
 
 if __name__ == "__main__":

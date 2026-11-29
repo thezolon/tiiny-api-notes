@@ -129,7 +129,7 @@ def main():
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = HERE.parent / "snapshots" / f"speed-{stamp}"
     out.mkdir(parents=True, exist_ok=True)
-    tiiny_os = t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os")
+    tiiny_os = at.os_version(t)
     before = set(t.running())
     report = {"when": stamp, "tiiny_os": tiiny_os, "mode": a.mode, "model_versions": versions, "models": {}}
     try:

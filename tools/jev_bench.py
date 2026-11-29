@@ -200,7 +200,7 @@ def main():
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = HERE.parent / "snapshots" / f"jev-bench-{stamp}"
     out.mkdir(parents=True, exist_ok=True)
-    report = {"when": time.strftime("%Y-%m-%d"), "tiiny_os": t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os"),
+    report = {"when": time.strftime("%Y-%m-%d"), "tiiny_os": at.os_version(t),
               "per_task": a.limit or max(sum(1 for i in items if i["task"] == tk) for tk in tasks),
               "model_versions": versions, "tasks": tasks, "models": {}}
     before = set(t.running())

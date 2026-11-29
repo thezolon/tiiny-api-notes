@@ -199,10 +199,11 @@ def chat(t, messages, **extra):
 def check_info(t, out):
     i = t.ok("GET", "/api/v1/sys/device_info")
     t.ok("GET", "/v1/models")
-    t.ok("GET", "/api/v1/sys/status")
+    if t.call("GET", "/api/v1/sys/status")[0] not in (200, 404):  # removed in the 2026-11-29 device update
+        raise Fail("/api/v1/sys/status answered neither 200 nor 404")
     t.ok("GET", "/api/v1/npu/status")
     t.ok("GET", "/kb/conversation_days?limit=1")
-    return f"TiinyOS {i.get('tiiny_os')}, services {i.get('version')}"
+    return f"TiinyOS {os_version(t)}" + (f", services {i['version']}" if i.get("version") else "")
 
 
 def check_chat(t, out):
@@ -493,6 +494,15 @@ def device():
     return url, key or ""
 
 
+def os_version(t):
+    """TiinyOS version from device_info. Since the 2026-11-29 device update the device no longer reports it (the
+    TiinyOS app shows it under Settings > Check for updates), so this returns "not reported" there."""
+    try:
+        return t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os") or "not reported"
+    except Exception:
+        return "not reported"
+
+
 def model_versions(t, mids):
     """Store version and update flag of each installed model in `mids` (models not installed are left out)."""
     have = t.ok("GET", "/api/v1/models/?including_downloading=false")
@@ -542,10 +552,7 @@ def main():
     out = HERE.parent / "snapshots" / f"api-test-{stamp}"
     out.mkdir(parents=True, exist_ok=True)
     before = list(t.running())
-    try:
-        tiiny_os = t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os")
-    except Exception:
-        tiiny_os = None
+    tiiny_os = os_version(t)
     print(f"TiinyOS {tiiny_os}, via {a.via or 'unknown (pass --via usb|wifi)'}", flush=True)
     results = []
     for section, name, fn, mid in checks:

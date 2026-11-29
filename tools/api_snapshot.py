@@ -28,7 +28,7 @@ PROBES = [
     "/api/v1/models/storage", "/api/v1/models/online_models", "/api/v1/model-stats", "/api/v1/npu/status",
     "/api/v1/sys/status", "/api/v1/sys/device_info", "/api/v1/sys/ac_power/", "/api/v1/sys/storage",
     "/api/v1/sys/wifi/connection_status", "/api/services", "/v1/music/info", "/v1/music/sessions",
-    "/v1/3d/capabilities", "/api/tags", "/kb/sources?limit=1", "/kb/memory/scope", ":39218/device.json",
+    "/v1/3d/capabilities", "/api/tags", "/health", "/kb/sources?limit=1", "/kb/memory/scope", ":39218/device.json",
 ]
 
 
@@ -102,7 +102,9 @@ def main():
     for name, path in SPECS.items():
         code, raw = get(base, key, path)
         if code != 200:
-            print(f"{name}: couldn't fetch {path} ({code})")
+            print(f"{name}: couldn't fetch {path} ({code})"
+                  + (" - the device stopped publishing it with the 2026-11-29 update; the GET probes below still run"
+                     if name == "gateway" and code == 404 else ""))
             continue
         spec = json.loads(raw)
         old_path = SNAP / f"{name}-openapi.json"

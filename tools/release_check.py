@@ -212,7 +212,7 @@ def main():
     have = {m["id"]: m for m in (rows.get("data", rows) if isinstance(rows, dict) else rows) if m.get("status") == "downloaded"}
     at.require_current(t, list(have), a.allow_outdated)
     ctx = {"assets": serve_assets(url)}
-    out = {"when": time.strftime("%Y-%m-%d %H:%M"), "tiiny_os": t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os")}
+    out = {"when": time.strftime("%Y-%m-%d %H:%M"), "tiiny_os": at.os_version(t)}
     before = set(t.running())
     try:
         for name in only:

@@ -149,7 +149,7 @@ def main():
     at.require_current(t, tts + [asr], a.allow_outdated)
     out_dir = HERE.parent / "snapshots" / f"tts-check-{time.strftime('%Y%m%d-%H%M%S')}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    report = {"when": time.strftime("%Y-%m-%d %H:%M"), "tiiny_os": t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os"),
+    report = {"when": time.strftime("%Y-%m-%d %H:%M"), "tiiny_os": at.os_version(t),
               "asr": asr, "models": {}}
     clips = []  # (model, route, text name, n, wav path)
     before = set(t.running())

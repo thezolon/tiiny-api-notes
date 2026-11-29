@@ -193,7 +193,7 @@ def main():
     models = a.model or sorted(m["id"] for m in have if m.get("type") == "ASR")
     versions = at.require_current(t, models, a.allow_outdated)
     audio_min = sum(flac_seconds((CACHE / c["file"]).read_bytes()) or 0 for c in clips) / 60
-    report = {"when": time.strftime("%Y-%m-%d"), "tiiny_os": t.ok("GET", "/api/v1/sys/device_info").get("tiiny_os"),
+    report = {"when": time.strftime("%Y-%m-%d"), "tiiny_os": at.os_version(t),
               "clips": len(clips), "audio_minutes": audio_min, "model_versions": versions, "models": {}}
     before = set(t.running())
     out_dir = HERE.parent / "snapshots" / f"stt-bench-{time.strftime('%Y%m%d-%H%M%S')}"
