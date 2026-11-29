@@ -2,7 +2,8 @@
 
 Everything the Tiiny Pocket answers on the network, in one place. **Unofficial.** First collected
 2026-10-25 against TiinyOS 0.1.35, rechecked 2026-10-27 after the update to device services **0.1.36**
-(gateway spec unchanged, 37 endpoints; vault 54 → 59). Sources, marked per endpoint:
+(gateway spec unchanged, 37 endpoints; vault 54 → 59). **Rechecked 2026-11-29 after the TiinyOS 0.1.60 device update**
+(see "The 0.1.60 update" below: several things changed). Sources, marked per endpoint:
 
 | mark | meaning |
 |---|---|
@@ -20,7 +21,7 @@ added/removed/changed endpoint, regenerates [endpoints/gateway.md](endpoints/gat
 | port | service | reachable over | notes |
 |---|---|---|---|
 | **80** | gateway: routes to everything below | Wi-Fi/LAN and USB | the only port you normally need |
-| 80 `/api/v1/sys`, `/api/v1/account`, `/api/v1/apps`, `/api/v1/webapp`, `/api/v1/chat/history` | system & account service (FastAPI) | " | **spec**: `/openapi.json`, `/docs` → [endpoints/gateway.md](endpoints/gateway.md) |
+| 80 `/api/v1/sys`, `/api/v1/account`, `/api/v1/apps`, `/api/v1/webapp`, `/api/v1/chat/history` | system & account service | " | **spec** up to 0.1.39: `/openapi.json`, `/docs` → [endpoints/gateway.md](endpoints/gateway.md) (last list from 0.1.39); **gone in 0.1.60** (404) |
 | 80 `/api/v1/models`, `/api/v1/npu`, `/v1/*`, `/api/tags`, `/api/chat` | model service (also on 8800 on the device) | " | no published spec; documented below |
 | 80 `/kb/*` | knowledge base / vault ("SimpleMem") | " | **spec**: `/kb/openapi.json`, `/kb/docs` → [endpoints/kb.md](endpoints/kb.md) |
 | 80 `/v1/config`, `/v1/<connector>/…`, `/v1/mcp/…` | on-device assistant: connectors and MCP | " | **docs** |
@@ -48,6 +49,10 @@ Wi-Fi alike, until it's unlocked.** Two ways unlock it within seconds: open the 
 enough). After that the API keeps working even if the app is closed, and closing the app while the Tiiny runs
 doesn't lock it (**tested**, 0.1.38, 2026-10-30, three power cycles). TiinyOS "Auto Start" avoids it. Reported to Tiiny.
 
+**From a PC with the TiinyOS app 1.1.0:** the app's PC Service now answers on `http://127.0.0.1:60000` (it used to take
+ports 80/443 on the PC). It forwards to the Tiiny: the same routes and the same key work there (**tested** 2026-11-29).
+Calling the Tiiny's own address on port 80 (USB or Wi-Fi) still works too, so scripts that do that need no change.
+
 **Host names** (TiinyOS maps them to the device): `openai.api.tiiny`, `anthropic.api.tiiny`,
 `ollama.api.tiiny`, `api.tiiny`. All of them are the same port 80 — the routes below work on the plain IP
 too (**tested**).
@@ -59,9 +64,10 @@ too (**tested**).
 | POST | `/api/v1/sys/shutdown/` | power off (empty body). Replies `{"status":"ok","message":"System shutdown will be initiated in seconds via host API"}`; off within ~10 s. 0.1.37 replies `…initiated in seconds via D-Bus` (earlier: `via host API`). **Broken on 0.1.36** (same `ok` reply, device stays on); **fixed in 0.1.37** (tested over USB and Wi-Fi, 2026-10-29), still working on 0.1.38 (2026-10-30) | **tested** |
 | POST | `/api/v1/sys/reboot/` | restart | **spec** |
 | GET / POST | `/api/v1/sys/ac_power/` | power on automatically when plugged in: GET → `{"status","ac_power": bool}`; POST `{"switch": 0\|1}` | **tested** (GET), **app** (POST) |
-| GET | `/api/v1/sys/status` | live `cpu`, `memory`, `gpu`, `npus`, `disk` | **tested** |
+| GET | `/api/v1/sys/status` | live `cpu`, `memory`, `gpu`, `npus`, `disk`. **Removed in 0.1.60** (404) | **tested** |
 | GET | `/api/v1/sys/performance` | request timings per endpoint: `summary`, `endpoints` (`limit`, `sort_by`, `include_stats_endpoint`) | **tested** |
-| GET | `/api/v1/sys/device_info` | cpu, gpu, dnpu, ram, storage, network, versions, device name, settings | **tested** |
+| GET | `/api/v1/sys/device_info` | cpu, gpu, dnpu, ram, storage, network, versions, device name, settings. **0.1.60:** no version any more (`tiiny_os`, `version`, `device_name`, `setting` gone; `sn`, `sku_number` new; `device_model_name` is "Tiiny Pocket"). The TiinyOS app shows the version under Settings > Check for updates | **tested** |
+| GET | `/health` | `{"status": "healthy", "timestamp", "tts": {"available", "models"}}`, new in 0.1.60 | **tested** |
 | POST | `/api/v1/sys/setting` | change a device setting | **spec** |
 | POST | `/api/v1/sys/base_urls` | runtime base URLs | **spec** |
 | GET | `/api/v1/sys/storage`, `/storage/llm`, `/storage/agent` | storage use | **spec** |
@@ -105,9 +111,9 @@ The **device handles one request at a time**; parallel requests to different mod
 | POST | `/v1/rerank` | `{model, query, documents[]}` (not in the OpenAI spec) | **docs** |
 | POST | `/v1/images/generations` | create: `model, prompt, size "WxH", negative_prompt, seed, steps, guidance_scale, response_format`; **edit**: add `image` (one, base64/data URI) or `images` (array, up to 10) with an edit-capable model. `n` > 1 fails: one image per request. `/images/edits` and `/variations` don't exist | **tested** |
 | POST | `/v1/image/generate/stream` | image generation with progress | **app** |
-| POST | `/v1/audio/speech` | `model` (the full id), `input`, `voice`, `language`, `instruct`, `ref_audio` (base64 WAV) + `ref_text`, `response_format wav\|pcm\|mp3`. What each model needs differs (see "Text to speech: which voice to send" below): **`voice` must be one of the model's own speakers**; OpenAI's default `alloy` gives a 500 on most models | **tested** |
-| POST | `/v1/audio/transcriptions` | multipart `model, file, language`; json/text only. Resample 48 kHz stereo to 16 kHz mono first. Send WAV: FLAC hangs with no answer on every model (0.1.39, 2026-11-18). Accuracy and speed: [STT.md](STT.md) | **tested** |
-| POST | `/v1/ocr?model=<id>` | `{"input": data URI, "response_format": "json"}` → `data[0].text` + lines. PP-OCRv6 Small/Medium work (100% on the test image, 0.1.36). **GLM-OCR doesn't work through the API on 0.1.36**: here it answers 404 `Endpoint not found`, and `/v1/chat/completions` answers 400 `does not support chat`. It works on its own port (see Model containers) | **tested** |
+| POST | `/v1/audio/speech` | `model` (the full id), `input`, `voice`, `language`, `instruct`, `ref_audio` (base64 WAV) + `ref_text`, `response_format wav\|pcm\|mp3`. What each model needs differs (see "Text to speech: which voice to send" below): **`voice` must be one of the model's own speakers**; OpenAI's default `alloy` gave a 500 on most models up to 0.1.39 | **tested** |
+| POST | `/v1/audio/transcriptions` | multipart `model, file, language`; json/text only. **0.1.60:** Parakeet refuses a language hint (400 "use language=auto"): send `language: auto` or leave it out (**tested** 2026-11-29). Resample 48 kHz stereo to 16 kHz mono first. Send WAV: FLAC hangs with no answer on every model (0.1.39, 2026-11-18). Accuracy and speed: [STT.md](STT.md) | **tested** |
+| POST | `/v1/ocr?model=<id>` | `{"input": data URI, "response_format": "json"}` → `data[0].text` + lines. PP-OCRv6 Small/Medium work (100% on the test image, 0.1.36). **GLM-OCR doesn't work through the API on 0.1.36**: here it answers 404 `Endpoint not found`, and `/v1/chat/completions` answers 400 `does not support chat`. It works on its own port (see Model containers). **Fixed in 0.1.60** (**tested** 2026-11-29): `/v1/chat/completions` with the image works (100% on the test image); `/v1/ocr` now answers 400 and names that route | **tested** |
 | GET/POST | `/v1/music/info`, `/v1/music/sessions`, `/v1/music/generate[/wav\|/preview\|/resume]`, `/v1/music/sessions/{id}/download?format=mp3` | music (Foundation-1 loops via `/generate/wav` with `{model, prompt, config}`; SongGeneration via `/generate/preview` + `/resume`) | **tested** |
 | GET/POST | `/v1/3d/capabilities`, `/v1/3d/tasks`, `/v1/3d/tasks/{id}`, `/v1/3d/tasks/{id}/cancel` | Hunyuan3D stages: multipart `stage` (shape, simplify, texture, export), `params` JSON, files `image/mesh/material` | **tested** |
 | GET | `/v1/video/info?model=<id>` | a loaded video model's options (0.1.38): `canvases` (the only sizes it takes; MiniMax-H3-Turbo: 1344x768, 768x1344, 832x480, 480x832), `step_options` (4-8), `default_steps` (7), `fps` (24), `max_keyframes` (2), `audio` (32 kHz stereo) | **tested** |
@@ -292,7 +298,7 @@ From Tiiny's docs (**docs**), not tested here.
   Docker's `172.17.x.x` (move Docker's `bip` if a container can't reach it).
 - Hunyuan3D `background` stage fails (BriefNet missing); SongGeneration style reference fails.
 - Plain `/v1/music/generate` fails for SongGeneration ("Session not found"); `/resume` ignores `seconds_total`.
-- 0.1.36 to 0.1.38: GLM-OCR isn't reachable through the API at all (`/v1/ocr` 404, chat 400); use its own port over
+- 0.1.36 to 0.1.39: GLM-OCR isn't reachable through the API at all (`/v1/ocr` 404, chat 400; fixed in 0.1.60: send it to `/v1/chat/completions`); use its own port over
   Wi-Fi/LAN, or PP-OCRv6 through `/v1/ocr`.
 - 0.1.36: power off (`/api/v1/sys/shutdown/`) answers `ok` but the device stays on. Fixed in 0.1.37.
 - With the NPU nearly full, `unload_candidate` can say a model fits (e.g. 55% needed, 56% free) while the load never
@@ -464,6 +470,30 @@ and the USB link doesn't give it a way out. Keep Wi-Fi on (any network with inte
 fine for everything else. Check it yourself with `python tools/usb_download_test.py` (turns Wi-Fi off, tries a small
 download, turns Wi-Fi back on).
 
+## The 0.1.60 update (2026-11-29): what changed
+
+Checked 2026-11-29 after the device update (TiinyOS app 1.1.0 shows 0.1.60) with `api_snapshot.py --check`,
+a full `api_test.py` run (20 of 22 passed; both failures were the script's own use of removed routes, now fixed),
+`tts_check.py` and `tts_voices.py`. Everything **tested** unless marked.
+
+- **Fixed:** the TTS gateway bug (see "Text to speech" below), and GLM-OCR through `/v1/chat/completions`.
+- **Better errors:** `voice: "alloy"` on a model without that speaker answers 400 instead of a bare 500;
+  `/v1/ocr` with GLM-OCR answers 400 and names the route to use.
+- **Gone:** the gateway's `/openapi.json` and `/docs` (404, so [endpoints/gateway.md](endpoints/gateway.md) stays the
+  0.1.39 list), `/api/v1/sys/status`, and the version in `/api/v1/sys/device_info`.
+- **New:** `GET /health`; the vault has 5 new document endpoints (`POST /doc/extract`, `GET /doc/{doc_id}`,
+  `GET /doc/{doc_id}/pages`, `DELETE /doc/{doc_id}`, `GET /doc/contract`; **spec**, see
+  [endpoints/kb.md](endpoints/kb.md)), and 5 vault routes changed their parameters.
+- **Parakeet** (speech to text) refuses a language hint: send `language: auto`.
+- **TiinyOS app 1.1.0:** its PC Service moved to `http://127.0.0.1:60000` (same routes and key); the Tiiny's own
+  address on port 80 still works.
+- **Tiiny CLI v0.0.7** (new installer with a self-updating launcher; `tiiny cli version`): `tiiny upgrade` answers
+  "Already up to date." instead of 404, and there are new commands, e.g. `import` (from Hugging Face), `interrupt`,
+  `tasks ls` (requests in progress: empty when idle, `API | <model>` while one runs), `top`, `vault`, `downloads`,
+  `backup`/`restore`. `--json` is ignored by `tasks ls`.
+- **Unchanged:** chat (streaming, tools, vision, Anthropic and Ollama styles), embeddings, PP-OCR, images, TTS, ASR,
+  Jev classification, music and 3D all passed, over Wi-Fi.
+
 ## The 2026-11-18 Model Store release: claims checked (2026-11-20, TiinyOS 0.1.39)
 
 What Tiiny's release notes said, and what we measured. Rerun on your own Tiiny: `python tools/release_check.py`
@@ -491,56 +521,52 @@ often because `voice` isn't one of the model's own speakers. OpenAI clients (Her
 `voice: "alloy"` by default, which most of these models reject. Use the full model id as `model` (`tts-1` or a short
 name gives 404 "not loaded").
 
-### Five models lose sentences through the gateway
+### Fixed in 0.1.60: five models lost sentences through the gateway
 
-**Tested** 2026-11-22, TiinyOS 0.1.39, model builds of 2026-11-06 (no update waiting), with
-`python tools/tts_check.py --repeat 2`. It sends each text through the gateway (normal and `"stream": true`) and to the
-model's own port, then transcribes every clip with Parakeet to check that all the words came back in order.
+**Fixed** (**tested** 2026-11-29, TiinyOS 0.1.60, same model builds of 2026-11-06, `python tools/tts_check.py --repeat 2`):
+every voice model now answers 200 through the gateway, and the gateway gives the same audio as the model's own port,
+with and without `"stream": true`. One plain sentence works too, so the trailing space is no longer needed.
+What's left is each model's own (the same on every route): VibeVoice-1.5B skips a word and blurs the middle sentence;
+VibeVoice-Realtime-0.5B can say a garbled fragment before a longer text.
 
-For **MOSS-TTS-Nano, OmniVoice, VoxCPM2, Qwen3-TTS CustomVoice and VibeVoice-Realtime-0.5B**, `POST /v1/audio/speech`
-through the gateway (port 80) is unreliable:
+**Up to 0.1.39** (**tested** 2026-11-22, model builds of 2026-11-06), for **MOSS-TTS-Nano, OmniVoice, VoxCPM2,
+Qwen3-TTS CustomVoice and VibeVoice-Realtime-0.5B**, `POST /v1/audio/speech` through the gateway (port 80) was unreliable:
 
-- **One plain sentence** (`"Hello there friend how are you."`) answers an instant 500 "The upstream TTS model failed."
-  almost every time. With `"stream": true` it sometimes answers 200 with an empty body instead.
-- **Several sentences:** about half the requests answer 500. The rest come back **without the last sentence**, or with
-  **the last sentence moved to the front** ("Then we drove home before dark. The weather was nice today, ..."). Streaming
-  does the same.
-- **The trailing-space trick** (`"... how are you. "`) only works about half the time. It isn't a fix.
-- **The model's own port is fine**: the same requests come back complete and in order, every time. So does `tiiny run tts`.
+- **One plain sentence** (`"Hello there friend how are you."`) answered an instant 500 "The upstream TTS model failed."
+  almost every time; with `"stream": true` sometimes 200 with an empty body.
+- **Several sentences:** about half the requests answered 500. The rest came back **without the last sentence**, or with
+  **the last sentence moved to the front**. Streaming did the same.
+- **The trailing-space trick** (`"... how are you. "`) only worked about half the time.
+- **The model's own port was fine**, and so was `tiiny run tts`. Kokoro-82M and Supertonic-3 were complete on every route.
 
-**Not affected:** Kokoro-82M and Supertonic-3 were complete on every route. VibeVoice-1.5B gave the same audio on
-both routes; its own mistakes (a doubled or skipped word) are the model's.
+If you're still on 0.1.39: send the request to the model's own port over Wi-Fi/LAN (`GET /api/v1/models/running`
+lists it; the USB link blocks these ports), or use Kokoro or Supertonic over USB. Rerun `python tools/tts_check.py`
+after any update; it transcribes every clip, and the clips are saved so you can listen to them.
 
-**What to do:**
-- **Over Wi-Fi/LAN:** send the request to the model's own port instead (`GET /api/v1/models/running` lists it; the USB
-  link blocks these ports). Use the same body, and leave `voice` out unless the model has that speaker.
-- **Over USB:** use Kokoro or Supertonic.
+**Simplest fix: leave `voice` out.** On 0.1.60 a request with no `voice` works on 8 of the 9 voice models (each uses
+its default voice); only Qwen3-TTS Base (clone only) refuses it. Since 0.1.60 a voice the model doesn't have answers
+**400** instead of 500 (**tested** 2026-11-29 with `tools/tts_voices.py`; on 0.1.39 VoiceDesign also refused a request
+with no `voice`).
 
-The 2026-11-20 run of `release_check.py --only tts` had already shown the single-sentence 500s. Rerun
-`python tools/tts_check.py` after any update; it also lists the clips so you can listen to them.
-
-**Simplest fix: leave `voice` out.** On 0.1.39 a request with no `voice` works on 7 of the 9 voice models (each uses
-its default voice); only Qwen3-TTS Base (clone only) and Qwen3-TTS VoiceDesign (needs `instruct`) refuse it.
-
-| model | to pick a voice, send | `voice: "alloy"` | no `voice` |
+| model | to pick a voice, send | `voice: "alloy"` (0.1.39 → 0.1.60) | no `voice` (0.1.60) |
 |---|---|---|---|
-| MOSS-TTS-Nano-100M | `voice: "default"` (its only speaker) | 500 | works |
+| MOSS-TTS-Nano-100M | `voice: "default"` (its only speaker) | 500 → 400 | works |
 | Qwen3-TTS CustomVoice | `voice`: aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian | works (falls back) | works |
-| Qwen3-TTS VoiceDesign | `instruct`: a description, e.g. "A calm, warm female voice." | 500 | 500 |
-| Qwen3-TTS Base | clone only: `ref_audio` + `ref_text` | 500 | 500 |
-| VibeVoice-1.5B | clone: `ref_audio` + `ref_text` (no presets) | 500 | works |
-| VibeVoice-Realtime-0.5B | `voice`: one of 61, by language: `en-Emma_woman`, `en-Carter_man`, … (`de-…`, `fr-…`) | 500 | works |
-| Supertonic-3 | `voice`: F1-F5, M1-M5 | 500 | works |
-| Kokoro-82M | `voice`: one of 42, e.g. `af_heart`, `am_michael`, `bf_emma` (note: `af_alloy` exists, plain `alloy` doesn't) | 500 | works |
-| OmniVoice | voice design: short `instruct` such as "female" works; a sentence like "A calm, warm female voice." gave 500 | 500 | works |
-| VoxCPM2 | no preset speakers (its own port: "Unsupported speaker: alloy"); `instruct` failed through the gateway | 500 | works (see above) |
+| Qwen3-TTS VoiceDesign | `instruct`: a description, e.g. "A calm, warm female voice." | 500 → 400 | works (was 500) |
+| Qwen3-TTS Base | clone only: `ref_audio` + `ref_text` | 500 → 400 | 400 |
+| VibeVoice-1.5B | clone: `ref_audio` + `ref_text` (no presets) | 500 → 400 | works |
+| VibeVoice-Realtime-0.5B | `voice`: one of 61, by language: `en-Emma_woman`, `en-Carter_man`, … (`de-…`, `fr-…`) | 500 → 400 | works |
+| Supertonic-3 | `voice`: F1-F5, M1-M5 | 500 → 400 | works |
+| Kokoro-82M | `voice`: one of 42, e.g. `af_heart`, `am_michael`, `bf_emma` (note: `af_alloy` exists, plain `alloy` doesn't) | 500 → 400 | works |
+| OmniVoice | voice design: short `instruct` such as "female" works; a sentence like "A calm, warm female voice." fails (500 → 400) | 500 → 400 | works |
+| VoxCPM2 | no preset speakers; clone with `ref_audio` + `ref_text` | 500 → 400 | works |
 
 - **Supertonic-3 was broken through the API on 0.1.38** (the API passed its full id, which its server rejected);
   **fixed in 0.1.39**.
 - VibeVoice-Realtime can fail the first request after it loads, and fails short text with a speaker of another
   language: retry once, and match the speaker to the text's language.
-- `response_format: "mp3"` works wherever wav works, except VoxCPM2 through the gateway (500 every time on
-  2026-11-22); on VoxCPM2's own port mp3 works. The gateway accepts only `wav`, `pcm` and `mp3` (400 for `opus`, `flac`).
+- `response_format: "mp3"` works wherever wav works, except VoxCPM2 through the gateway on 0.1.39 (500 every time on
+  2026-11-22; not rechecked on 0.1.60); on VoxCPM2's own port mp3 works. The gateway accepts only `wav`, `pcm` and `mp3` (400 for `opus`, `flac`).
 - `tiiny run tts -o out.mp3` writes WAV audio whatever the file name says (**tested** 2026-11-22).
 - Supertonic-3's own port wants its own short model name, not `Supertone/supertonic-3` (400 "not found"); through
   the gateway the full id works.
