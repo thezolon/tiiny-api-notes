@@ -142,6 +142,50 @@ Everything else listens on `127.0.0.1` and is reached through nginx on port 80:
 - Right after boot the device clock is corrected backwards (by ~14 h on 2026-12-10), so `docker ps` shows every
   container as "Up Less than a second" for hours.
 
+## How the services work inside (**ssh**, `docker`, 2026-12-10, 0.1.60)
+
+**Model service** (`tiiny_model`): a compiled Python app (Nuitka) that starts **one container per loaded model**
+(named `<model>_<timestamp>_<id>_runtime_`, serving on its own port; the model's image is the per-model runtime image
+above). It reads the catalog from Tiiny's model server and downloads weights from `models.tiinycdn.com`. Its state
+is in `/data/backend/tiiny_model_data`: `model_config.json` has, per installed model, the folder, version, runtime
+image, NPU share (`npu_usage`), load time, context window and how thinking is controlled. Besides
+`chat_template_kwargs.enable_thinking`, the catalog names a **top-level `thinking_budget_tokens` field** for capping
+thinking (**spec**: seen in the catalog, not tested yet). The model-logs API (`/api/v1/model-logs/`) is backed by a
+SQLite index with full-text search over short previews of each model's log lines.
+
+**A model on disk** (Qwen3.5-9B-Turbo, build 20261030, 6.6 GB):
+
+| file | what |
+|---|---|
+| `model/lm/bundle.bin` (5.4 GB), `lm/draft`, `lm/prefill` | the language model compiled for the Houmo NPU, with a draft model for speculative decoding |
+| `model/dflash/` | codebooks for its "dflash" speculative decoding |
+| `model/model.q8_0.gguf` (1.1 GB), `mmproj.q8_0.gguf` | GGUF parts (Q8_0) |
+| `model/vision/bundle.bin` + `*.hmm` | the vision encoder, precompiled for **9 fixed image sizes**: 448×1216, 352×1440, 1440×352, 1216×448, 992×544, 832×672, 736×736, 672×832, 544×992 (width × height). Images are fitted to one of these |
+
+**Chat history** (`conversation-service`, `/v1/chat/` on port 80 and 8004): the TiinyOS app's conversations, in
+SQLite. Besides listing, searching, reading and renaming conversations it can export a day as text, sync chats into
+the vault (`kb-sync`), back up and restore, and import from a local export or a **Cherry Studio** snapshot. It checks
+the API key with authd.
+
+**Skills** (`skill-host`): Claude-style skills (a folder with `SKILL.md`), installed from Tiiny's skill hub, which
+must serve a signed index; it syncs hourly. Stored under `/data/backend/skill-host/skills/`.
+
+**Connectors**: their agent uses the model service (`/v1` on 8800). Gmail and Outlook go through Tiiny's mail relay
+(`unimail.online.tiiny-svr.com`); WhatsApp runs through a bridge the connectors service manages on the device.
+
+**Vault** (`kb_service`): embeds with `Qwen3-Embedding-0.6B` (1024 dimensions) on the CPU llama-server, uses the CPU
+title model for quick query analysis, and runs its memory processing nightly from 23:00 to 06:00 (hourly otherwise),
+with the summary model taken from the model service (see [PRIVACY.md](PRIVACY.md) for what the vault keeps about
+your chats).
+
+**Updates** (`/data/raw_data/upgrade`): every version's `docker-compose` file is kept (0.1.33 ... 0.1.60), and each
+service's image is pinned by digest. The gateway controller turns `x-tiiny-gateway` blocks in the compose file into
+Traefik routes (e.g. `backup.managed.tiiny` → the backup service).
+
+**Disk use by images** (`docker system df`): 47.6 GB of images on our device. About 28 GB (counting shared layers
+twice) are **earlier builds of Tiiny's system containers left behind by updates**; ~26 GB are model runtime images
+for installed models (needed); the rest are apps. Tiiny's SSH page says not to prune images yourself.
+
 ## Bluetooth and audio (**ssh**, 2026-12-09)
 
 The hardware and software for Bluetooth are all there, but Bluetooth is **switched off in software**
