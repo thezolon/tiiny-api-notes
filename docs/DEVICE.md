@@ -127,10 +127,8 @@ Everything else listens on `127.0.0.1` and is reached through nginx on port 80:
   `unless-stopped`: `tiiny_model`, `aibox`, `compose-manager`, `kb_service`, `vault-llama`, `vault-ocr`,
   `connectors`, `conversation-service`, `skill-host`, `tiiny-backup`, `tiiny-gateway`. Only `tiiny_model` is
   privileged (it drives the NPU).
-- `aibox` (the system service) mounts `/data`, the Docker socket, EFI variables and `/home/tiiny/.ssh`, which is
-  presumably how `tiiny ssh enable` adds your key. It also contains a Tailscale client, switched on by a setting
-  (`AIBOX_TAILSCALE_ENABLED=true`) but never logged in on our device (`NeedsLogin`, no peers). What it's for isn't
-  documented yet; we've asked Tiiny.
+- `aibox` is the system and account service, with a built-in Tailscale client for remote access: see
+  [aibox](#aibox-the-system-service-and-remote-access) below.
 - **Each model has its own runtime image**, named after the model and its build date: `qwen3_tts_1.7b_base:20261106`,
   `parakeet_tdt_0.6b_v3:20261110`, `qwen/qwen3.5-9b:256k_turbo_20261030`, `hunyuan3d:20260920`, ... (~100-500 MB
   each; the weights live separately under `/data`). Images come from `images.tiinycdn.com` and `registry.tiiny.cloud`.
@@ -161,6 +159,38 @@ SQLite index with full-text search over short previews of each model's log lines
 | `model/dflash/` | codebooks for its "dflash" speculative decoding |
 | `model/model.q8_0.gguf` (1.1 GB), `mmproj.q8_0.gguf` | GGUF parts (Q8_0) |
 | `model/vision/bundle.bin` + `*.hmm` | the vision encoder, precompiled for **9 fixed image sizes**: 448×1216, 352×1440, 1440×352, 1216×448, 992×544, 832×672, 736×736, 672×832, 544×992 (width × height). Images are fitted to one of these |
+
+### aibox: the system service and remote access
+
+`aibox` (container `aibox-0.1.60`, port 8888) is a Go program (`ai-box`, Gin) that serves `/api/v1/sys/*` and the
+account routes, the catch-all behind port 80. Its parts, from the function names in the binary:
+
+| part | what it does |
+|---|---|
+| `sys` | storage figures (models, apps, other Docker data, system), the serial number, "power on when plugged in", power off and reboot (through systemd over D-Bus) |
+| `experience` | packs Docker logs, system logs and the journal into one archive: the log bundle behind sending feedback |
+| `auth` | checks API keys and gets a device attestation, both through `authd` |
+| `config` | the account server, the cloud service URL, the Tailscale switch |
+| `tailscale` | a remote-access controller (below) |
+
+It runs as root on the host network with network-admin rights and a tunnel device (for Tailscale), and mounts `/data`
+and the Docker socket read-only, the journals, EFI variables, the hardware (DMI) info and `/home/tiiny/.ssh`
+(presumably how `tiiny ssh enable` adds your key).
+
+**Tailscale (remote access, not active yet).** `aibox` bundles `tailscale`/`tailscaled` 1.104 and is switched on by
+`AIBOX_TAILSCALE_ENABLED=true`. On our device (2026-12-10) it had never been used: logged out, `WantRunning: false`,
+no control server set, no peers. From the strings in the binary, switching it on runs `tailscale up` with an auth key
+handed to `aibox` through its API, a hostname, `--ssh=false`, `--accept-routes` and optionally
+`--advertise-routes` / `--advertise-exit-node`. There's **no `--login-server`**, so it would log in to Tailscale's
+own control servers (tailscale.com), not a server of Tiiny's. Its status answer includes the device's API key and
+API/model URLs on the tailnet, so the app can reach the Tiiny from anywhere. Whose tailnet the device would join and
+who issues the auth key isn't visible on the device; we've asked Tiiny.
+
+**What it sends today:** even unused, `tailscaled` runs without `--no-logs-no-support`, so (Tailscale's default) it
+uploads its own diagnostic log, network checks, DNS setup and link changes, ~1 KB at a time, to
+`log.tailscale.com`, and probes Tailscale's relay (DERP) servers for latency. On 2026-12-10 its one open internet
+connection went to an address registered to Tailscale Inc. It carries no chat or app data: Tailscale only ever sees
+network traffic, and none goes through it while it's logged out.
 
 **Chat history** (`conversation-service`, `/v1/chat/` on port 80 and 8004): the TiinyOS app's conversations, in
 SQLite. Besides listing, searching, reading and renaming conversations it can export a day as text, sync chats into
