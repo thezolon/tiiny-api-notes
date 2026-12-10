@@ -22,6 +22,8 @@ says which version it was checked against. Corrections welcome (issues/PRs).
 | [docs/STT.md](docs/STT.md) | speech-to-text models compared: word error rate and speed on a public test set |
 | [docs/HERMES.md](docs/HERMES.md) | step by step: add the Tiiny as a provider in Hermes Agent |
 | [docs/MODELS.md](docs/MODELS.md) | every model in the Tiiny Model Store: type, size, NPU share, context, what it can do |
+| [docs/DEVICE.md](docs/DEVICE.md) | inside the device, seen over the official SSH: hardware (CIX Sky1, Houmo NPU, memory speed), disk layout and updates, every service and port, containers and model images, Bluetooth and audio |
+| [docs/SERVICE-TIMEOUTS.md](docs/SERVICE-TIMEOUTS.md) | every route on port 80, its backend and its timeout (which ones can cut a long request off) |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | what the device keeps about your chats, and what you can delete through the API |
 | [tools/api_test.py](tools/api_test.py) | walk through the API and check each feature really works (chat, embeddings, OCR, images, voice, Jev classification, music, 3D); run one section or all |
 | [tools/api_compare.py](tools/api_compare.py) | put api_test reports side by side (e.g. USB vs Wi-Fi, or before/after an update) and mark what differs |
@@ -37,6 +39,8 @@ says which version it was checked against. Corrections welcome (issues/PRs).
 | [tools/tasks_check.py](tools/tasks_check.py) | where requests in progress are listed (`/api/v1/npu/status` `occupants`, what `tiiny tasks ls` shows); `/api/v1/tasks` doesn't exist |
 | [tools/release_check.py](tools/release_check.py) | check the 2026-11-18 release's API changes on your Tiiny (image schedulers, URL inputs, 1 MP images, the TTS single-sentence bug, chat defaults) |
 | [tools/usb_download_test.py](tools/usb_download_test.py) | check whether the Tiiny can download a model over the USB cable with its Wi-Fi off (turns Wi-Fi back on afterwards) |
+| [tools/device_inventory.sh](tools/device_inventory.sh) | run on the Tiiny over SSH: a read-only inventory of hardware, disks, ports, services, containers and images, with serials and addresses masked |
+| [tools/audit-service-timeouts.sh](tools/audit-service-timeouts.sh), [mem-bandwidth.sh](tools/mem-bandwidth.sh), [wifi-loop-diagnose.sh](tools/wifi-loop-diagnose.sh) | on the Tiiny over SSH, read-only: nginx route timeouts (needs sudo), memory bandwidth (STREAM), the old Wi-Fi reload loop (0.1.39) |
 | [tools/api_snapshot.py](tools/api_snapshot.py) | fetch the device's specs, list added/removed/changed endpoints since last time, regenerate the endpoint lists, probe the read-only routes |
 
 See also: [AntAttack's documentation map](https://github.com/garciacionet-alt/AI_Articles/tree/main/Tiiny),
@@ -72,8 +76,9 @@ Python 3.10+, standard library only. The key is only sent to the address you giv
 
 ## Ground rules for this repo
 
-- Only things anyone can check with their own device and API key. No root/firmware internals, nobody's
-  addresses, keys or data, and security issues go to Tiiny privately first.
+- Only things anyone can check with their own device: through the API and its key, or (since December 2026) over
+  Tiiny's official SSH. Read-only checks, no how-tos for changing Tiiny's own parts. Nobody's addresses, keys,
+  serials or data, and security issues go to Tiiny privately first.
 - Mark what was **tested** versus only seen in a spec or the docs.
 
 License: Apache-2.0.
