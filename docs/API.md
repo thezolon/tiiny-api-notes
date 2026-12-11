@@ -3,7 +3,8 @@
 Everything the Tiiny Pocket answers on the network, in one place. **Unofficial.** First collected
 2026-10-25 against TiinyOS 0.1.35, rechecked 2026-10-27 after the update to device services **0.1.36**
 (gateway spec unchanged, 37 endpoints; vault 54 → 59). **Rechecked 2026-11-29 after the TiinyOS 0.1.60 device update**
-(see "The 0.1.60 update" below: several things changed). Sources, marked per endpoint:
+(see "The 0.1.60 update" below: several things changed). **Rechecked 2026-12-11 on TiinyOS 0.1.62** (see "The 0.1.61
+and 0.1.62 updates": no API changes). Sources, marked per endpoint:
 
 | mark | meaning |
 |---|---|
@@ -433,6 +434,50 @@ How speed changes with prompt length: one request per size, a fresh prompt each 
   earlier one failed with the 504. Keep long prompts on the MoE model (5 min 19 s at 128K), or stream so you see the
   answer as it comes; whether streaming avoids the cut-off isn't tested yet.
 
+### Qwen4-35B-A3B Uncensored (2026-12-11, TiinyOS 0.1.62)
+
+Store build `orcarouter/Qwen4-35B-A3B-Uncensored` 20261210 (4-bit, ~23 GB of NPU memory), the only model loaded, over
+USB. The base `Qwen/Qwen4-35B-A3B` is still to be measured for comparison.
+
+**By context size** (`python tools/speed_test.py chat --model ... --ctx 1k,4k,16k,32k,64k,128k`: thinking off,
+prompt caching off, a 128-token answer; Qwen4's tokenizer turns the script's sizes into ~20% more tokens):
+
+| prompt | reading (tok/s) | writing (tok/s) | first token | whole answer |
+|---|---|---|---|---|
+| 1.2K | 1,061 | 41.9 | 1.1 s | 4.2 s |
+| 4.6K | 1,274 | 33.7 | 3.6 s | 7.5 s |
+| 18.6K | 1,178 | 29.8 | 15.8 s | 20.2 s |
+| 38K | 1,037 | 26.2 | 36.6 s | 41.7 s |
+| 77K | 837 | 20.0 | 92 s | 98.6 s |
+| 155K | 601 | 13.8 | 4.3 min | 4.4 min |
+| 243K | 455 | 15.8 | 8.9 min | 9.1 min |
+
+Reading slows from ~1,250 to ~455 tok/s as the prompt grows, and writing from ~42 to ~14-16 tok/s. Near the
+256K limit a full prompt takes about 9 minutes before the first word.
+
+**By task and thinking setting** (`python tools/task_bench.py --model ...`: 8 tasks with checkable answers, thinking
+off and at each reasoning level, sent as `chat_template_kwargs.reasoning_effort`). 31 of 32 correct; the miss was the
+math problem with thinking off, which used its whole 200-token budget explaining and never gave the answer.
+
+| task | correct (off / low / high / xhigh) | time, off → xhigh | writing (tok/s) | thinking at xhigh |
+|---|---|---|---|---|
+| math word problem | no / yes / yes / yes | 4.3 → 7.0 s | 51-58 | 300 chars |
+| logic puzzle | all | 1.3 → 1.9 s | 44-54 | 95 chars |
+| JSON extraction | all | 0.8 → 1.0 s | 72-82 | 18 chars |
+| tool call | all | 1.9 → 2.1 s | 26-33 | 72 chars |
+| Python function | all | 2.0 → 5.8 s (high 8.0) | 62-81 | 293 chars |
+| vision (invoice number) | all | 1.6 → 2.6 s | 40-64 | 187 chars |
+| summary of a 5.7K-token report | all | 5.8 → 25.5 s | 45-50 | 2,083 chars |
+| ~800-word story | all | 36 → 78 s | 27-31 | 5,331 chars |
+
+- **Writing speed depends on the text, from ~26 to ~82 tok/s.** JSON and code come out fastest, tool calls and free
+  prose slowest: the build checks 6 or 8 drafted tokens at a time (speculative decoding, see
+  [DEVICE.md](DEVICE.md)), and predictable text accepts more of them.
+- **Thinking stays short**, even at `xhigh`: most tasks think for under 300 characters and gain at most a few seconds;
+  `high` and `xhigh` mainly spend more tokens (the summary went from 53 to ~1,000 tokens, thinking included).
+- Compared with Qwen3.6-35B-A3B on 0.1.38 (27.4 tok/s writing, ~790 tok/s reading at 6K), Qwen4 writes faster at
+  short context (42 vs 27 tok/s) and reads about 1.5x faster.
+
 ## Tiiny CLI vs the direct API (CLI v0.0.5, 2026-11-04, TiinyOS 0.1.38)
 
 The same tests run through the `tiiny` CLI and straight against the API, over USB, same models, same inputs, scored the
@@ -500,6 +545,36 @@ a full `api_test.py` run (20 of 22 passed; both failures were the script's own u
 - **Unchanged:** chat (streaming, tools, vision, Anthropic and Ollama styles), embeddings, PP-OCR, images, TTS, ASR,
   Jev classification, music and 3D all passed, over Wi-Fi.
 
+## The 0.1.61 and 0.1.62 updates (2026-12-11): what changed
+
+Checked 2026-12-11 on **0.1.62** (installed straight from 0.1.60 with `tiiny upgrade`) over USB: `api_snapshot.py
+--check`, the services' own OpenAPI specs compared with 0.1.60's, `api_test.py` (except speech to text, 3D and Jev,
+whose models had updates waiting) and `tts_check.py --repeat 2`. Everything **tested** unless marked.
+
+- **No API changes.** The update replaces every TiinyOS container with a new build (same services, ports and
+  settings). The specs of the vault, chat history, skills, apps and update service list the same routes and
+  parameters as on 0.1.60; only the update service's version moved (`1.0.1-11-25-3` → `1.0.1-12-09-1`).
+- **`api_test.py`: same as 0.1.60.** Chat (streaming, tools, vision, Anthropic and Ollama styles), embeddings,
+  PP-OCR, GLM-OCR through chat, images, TTS and music pass; `/v1/ocr` with GLM-OCR still answers 400 by design.
+- **TTS: same as 0.1.60.** Kokoro, Supertonic-3, MOSS-TTS-Nano, Qwen3-TTS CustomVoice and VoxCPM2 are complete
+  every time. OmniVoice and VibeVoice-1.5B still drop the last word of a short sentence, and both VibeVoice models can
+  reorder three sentences, as on 0.1.60 where the models' own ports did the same: a model quirk, not the gateway.
+  0.1.61's notes mention a fix for "audio from the previous request": repeated identical requests gave identical audio.
+- **Qwen4-35B-A3B needs 0.1.62.** The Store offers it to 0.1.60 devices, it downloads, but it can't load there: its
+  runtime exits within 2 s (`Inappropriate ioctl for device`, `Invalid chipid for device 0: -1`, `LoadFromMem failed
+  for FastMemEngine`), and the app only says "Model loading is busy". On 0.1.62 it loads in ~20 s (NPU driver
+  unchanged, `xh2a` v1.4.1). Its speed is in "Chat speed" below.
+- **Store downloads need about 2.5× the model's size free, plus 20 GB kept for the system.** A 39.5 GB model needs
+  ~105 GB free; with less, `tiiny download` answers `507 INSUFFICIENT_DISK_SPACE` ("…needs N bytes free, 21474836480
+  of them kept free for the system, but only M are available; the download did not start"), but the app shows
+  "Download paused. Connection failed after retries". Use the CLI to see the real reason.
+- **Updating:** the update service only finds a new version while the Tiiny itself is online: with its Wi-Fi off,
+  `GET /upgrade/api/v2/device` shows `network: offline` and `tiiny upgrade` answers 503 "rollout service". After the
+  install, `tiiny restart` answered 502 (the containers were already stopped); `POST /upgrade/api/v2/device/reboot`
+  (no body, 202) finished it. The update service's `GET /upgrade/api/v2/versions` lists every release's notes.
+- **0.1.61's notes** (not yet verified): connector fixes and new 3D APIs for rigging, motion generation and motion
+  retargeting (Hunyuan3D had a model update waiting).
+
 ## The 2026-11-18 Model Store release: claims checked (2026-11-20, TiinyOS 0.1.39)
 
 What Tiiny's release notes said, and what we measured. Rerun on your own Tiiny: `python tools/release_check.py`
@@ -533,7 +608,7 @@ name gives 404 "not loaded").
 every voice model now answers 200 through the gateway, and the gateway gives the same audio as the model's own port,
 with and without `"stream": true`. One plain sentence works too, so the trailing space is no longer needed.
 What's left is each model's own (the same on every route): VibeVoice-1.5B skips a word and blurs the middle sentence;
-VibeVoice-Realtime-0.5B can say a garbled fragment before a longer text.
+VibeVoice-Realtime-0.5B can say a garbled fragment before a longer text. **0.1.62** (2026-12-11): the same.
 
 **Up to 0.1.39** (**tested** 2026-11-22, model builds of 2026-11-06), for **MOSS-TTS-Nano, OmniVoice, VoxCPM2,
 Qwen3-TTS CustomVoice and VibeVoice-Realtime-0.5B**, `POST /v1/audio/speech` through the gateway (port 80) was unreliable:

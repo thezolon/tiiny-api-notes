@@ -32,6 +32,7 @@ says which version it was checked against. Corrections welcome (issues/PRs).
 | [tools/jev_bench.py](tools/jev_bench.py) + [jev_eval_build.py](tools/jev_eval_build.py) | benchmark the Jev / System One models: accuracy, calibration and speed on a fixed set of public-dataset items (8 tasks, 1,600 items) |
 | [tools/speed_test.py](tools/speed_test.py) | speed sweeps: chat reading/writing speed at 1K-128K context, and Jev (`/v1/systemone`) time per text size and number of questions |
 | [tools/download_models.py](tools/download_models.py) | download models, or list and install model updates (`--updates`), with the API only: no CLI needed, works on Linux/macOS |
+| [tools/task_bench.py](tools/task_bench.py) | how fast and how well a chat model does 8 kinds of task (math, logic, JSON, tools, code, vision, summary, writing) at each thinking level; compare models side by side |
 | [tools/tts_voices.py](tools/tts_voices.py) | list each text-to-speech model's voices and check which `voice` values work through the API |
 | [tools/tts_check.py](tools/tts_check.py) | check that each text-to-speech model says all your text, in order: the gateway vs the model's own port, transcribed with a speech-to-text model; needs ffmpeg |
 | [tools/stt_bench.py](tools/stt_bench.py) | benchmark the speech-to-text models on your own Tiiny (word error rate, speed); needs ffmpeg |

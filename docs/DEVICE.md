@@ -123,7 +123,8 @@ Everything else listens on `127.0.0.1` and is reached through nginx on port 80:
 
 `docker` needs root or the `docker` group (`sudo usermod -aG docker $USER`, then log in again).
 
-- Tiiny's containers are named `<name>-0.1.60` (the TiinyOS version), all use the host network, restart `always` or
+- Tiiny's containers are named `<name>-0.1.60` (the TiinyOS version; `-0.1.62` after the 2026-12-11 update, which only
+  swapped the images: same services, ports and settings), all use the host network, restart `always` or
   `unless-stopped`: `tiiny_model`, `aibox`, `compose-manager`, `kb_service`, `vault-llama`, `vault-ocr`,
   `connectors`, `conversation-service`, `skill-host`, `tiiny-backup`, `tiiny-gateway`. Only `tiiny_model` is
   privileged (it drives the NPU).
@@ -192,6 +193,15 @@ uploads its own diagnostic log, network checks, DNS setup and link changes, ~1 K
 connection went to an address registered to Tailscale Inc. It carries no chat or app data: Tailscale only ever sees
 network traffic, and none goes through it while it's logged out.
 
+**Qwen4-35B-A3B** (Store build `256k_turbo_20261210`, 2026-12-11, 0.1.62; it doesn't load on 0.1.60): 41 GB on disk.
+- `model/lm/weights/bundle.bin`, **18.5 GB** for 35B parameters: ~4.3 bits per weight with scales, so **4-bit**
+  weights (the build's own name says "W4Bfp8"). It uses about 23 GB of NPU memory (`npu_mb` 23128, half the NPU).
+- `model/model.gguf`, **21.3 GB** but only 2 tensors at **Q8_0**: Qwen4's large n-gram and token embedding tables. These
+  are lookups, so they live in system RAM on the CPU side, not on the NPU.
+- `model/lm/graphs/`: prefill graphs for 256, 512 and 1024 tokens, a 1-token decode graph and `verify_6` / `verify_8`
+  graphs that check 6 or 8 drafted tokens at once (speculative decoding, with `dflash/` and an MTP draft). Plus
+  `vision/` and `mmproj.gguf` for images. Reasoning effort: `low`, `high` (default), `xhigh`.
+
 **Chat history** (`conversation-service`, `/v1/chat/` on port 80 and 8004): the TiinyOS app's conversations, in
 SQLite. Besides listing, searching, reading and renaming conversations it can export a day as text, sync chats into
 the vault (`kb-sync`), back up and restore, and import from a local export or a **Cherry Studio** snapshot. It checks
@@ -208,7 +218,7 @@ title model for quick query analysis, and runs its memory processing nightly fro
 with the summary model taken from the model service (see [PRIVACY.md](PRIVACY.md) for what the vault keeps about
 your chats).
 
-**Updates** (`/data/raw_data/upgrade`): every version's `docker-compose` file is kept (0.1.33 ... 0.1.60), and each
+**Updates** (`/data/raw_data/upgrade`): every version's `docker-compose` file is kept (0.1.33 ... 0.1.62), and each
 service's image is pinned by digest. The gateway controller turns `x-tiiny-gateway` blocks in the compose file into
 Traefik routes (e.g. `backup.managed.tiiny` → the backup service).
 
