@@ -476,11 +476,13 @@ math problem with thinking off, which used its whole 200-token budget explaining
 - **Turning thinking off** (2026-12-15, `python tools/reasoning_check.py`): send
   `"chat_template_kwargs": {"enable_thinking": false}`, or `reasoning_effort` `"none"` / `"off"` **inside
   `chat_template_kwargs`**: all give zero thinking (and `enable_thinking: false` wins over any level). The
-  **top-level OpenAI-style `reasoning_effort` field can't switch thinking off**: the gateway passes the valid levels on
-  (on a harder problem top-level `low` thought least, 295-329 characters, vs 470-520 for `low` inside the kwargs and
-  700-900 for `xhigh`; runs vary a lot, so read that as "probably") but drops anything else, so `"none"`, `"off"` and
-  `"awesome"` there fall back to the default `high` and still think. Clients that only send that field (e.g. opencode's
-  reasoningEffort) can pick a level but not turn thinking off. An invalid level inside `chat_template_kwargs` (e.g. `"awesome"`) isn't cleaned up: the
+  **top-level OpenAI-style `reasoning_effort` field can't switch thinking off**: the gateway **moves a valid level into
+  `chat_template_kwargs.reasoning_effort`** and **drops anything else**, so `"none"`, `"off"` and `"awesome"` there fall
+  back to the default `high` and still think. Confirmed from the model service's own log, which records a SHA of each
+  forwarded payload (`chat_payload_cache_diff`): top-level `low` / `xhigh` produced byte-identical payloads to the same
+  values sent inside `chat_template_kwargs`, and top-level `awesome` the same payload as sending nothing (read it with
+  `docker logs tiiny_model-<version> | grep chat_payload_cache_diff` over SSH). Clients that only send that field (e.g.
+  opencode's reasoningEffort) can pick a level but not turn thinking off. An invalid level inside `chat_template_kwargs` (e.g. `"awesome"`) isn't cleaned up: the
   request fails with HTTP 502 ("Upstream model server returned HTTP 500").
 - **Thinking stays short**, even at `xhigh`: most tasks think for under 300 characters and gain at most a few seconds;
   `high` and `xhigh` mainly spend more tokens (the summary went from 53 to ~1,000 tokens, thinking included).
