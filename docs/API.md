@@ -3,8 +3,8 @@
 Everything the Tiiny Pocket answers on the network, in one place. **Unofficial.** First collected
 2026-10-25 against TiinyOS 0.1.35, rechecked 2026-10-27 after the update to device services **0.1.36**
 (gateway spec unchanged, 37 endpoints; vault 54 → 59). **Rechecked 2026-11-29 after the TiinyOS 0.1.60 device update**
-(see "The 0.1.60 update" below: several things changed). **Rechecked 2026-12-11 on TiinyOS 0.1.62** (see "The 0.1.61
-and 0.1.62 updates": no API changes). Sources, marked per endpoint:
+(see "The 0.1.60 update" below: several things changed). **Rechecked 2026-12-11 and 2026-12-15 on TiinyOS 0.1.62** (see "The
+0.1.61 and 0.1.62 updates": no API changes; the 12-15 rerun matched exactly). Sources, marked per endpoint:
 
 | mark | meaning |
 |---|---|
@@ -475,8 +475,17 @@ math problem with thinking off, which used its whole 200-token budget explaining
   [DEVICE.md](DEVICE.md)), and predictable text accepts more of them.
 - **Thinking stays short**, even at `xhigh`: most tasks think for under 300 characters and gain at most a few seconds;
   `high` and `xhigh` mainly spend more tokens (the summary went from 53 to ~1,000 tokens, thinking included).
-- Compared with Qwen3.6-35B-A3B on 0.1.38 (27.4 tok/s writing, ~790 tok/s reading at 6K), Qwen4 writes faster at
-  short context (42 vs 27 tok/s) and reads about 1.5x faster.
+- **Against Qwen3.6-35B-A3B on the same 0.1.62** (measured 2026-12-15, same script and settings), Qwen4 reads
+  1.2-1.8x faster and writes faster up to ~40K tokens; at very long prompts both write about the same:
+
+  | prompt | Qwen4 read / write (tok/s) | Qwen3.6 read / write (tok/s) |
+  |---|---|---|
+  | ~1.2K | 1,061 / 41.9 | 729 / 27.4 |
+  | ~4.6K | 1,274 / 33.7 | 729 / 25.7 |
+  | ~18.6K | 1,178 / 29.8 | 713 / 24.7 |
+  | ~38K | 1,037 / 26.2 | 670 / 22.7 |
+  | ~77K | 837 / 20.0 | 602 / 19.5 |
+  | ~155K | 601 / 13.8 | 499 / 15.6 |
 
 ## Tiiny CLI vs the direct API (CLI v0.0.5, 2026-11-04, TiinyOS 0.1.38)
 
