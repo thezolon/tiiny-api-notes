@@ -473,6 +473,13 @@ math problem with thinking off, which used its whole 200-token budget explaining
 - **Writing speed depends on the text, from ~26 to ~82 tok/s.** JSON and code come out fastest, tool calls and free
   prose slowest: the build checks 6 or 8 drafted tokens at a time (speculative decoding, see
   [DEVICE.md](DEVICE.md)), and predictable text accepts more of them.
+- **Turning thinking off** (2026-12-15, `python tools/reasoning_check.py`): send
+  `"chat_template_kwargs": {"enable_thinking": false}`, or `reasoning_effort` `"none"` / `"off"` **inside
+  `chat_template_kwargs`**: all give zero thinking (and `enable_thinking: false` wins over any level). The
+  **top-level OpenAI-style `reasoning_effort` field doesn't control thinking**: `"none"` and `"off"` there still think
+  (~500-650 characters on the test puzzle), so clients that only send that field (e.g. opencode's reasoningEffort)
+  can't switch it off. An invalid level inside `chat_template_kwargs` (e.g. `"awesome"`) isn't cleaned up: the
+  request fails with HTTP 502 ("Upstream model server returned HTTP 500").
 - **Thinking stays short**, even at `xhigh`: most tasks think for under 300 characters and gain at most a few seconds;
   `high` and `xhigh` mainly spend more tokens (the summary went from 53 to ~1,000 tokens, thinking included).
 - **Against Qwen3.6-35B-A3B on the same 0.1.62** (measured 2026-12-15, same script and settings), Qwen4 reads
